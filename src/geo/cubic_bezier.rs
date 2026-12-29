@@ -38,17 +38,25 @@ impl CubicBezier {
     ) -> impl Iterator<Item = (Float, Float)> + '_ {
         let normal = V2::new(-direction.y, direction.x);
         let heights = self.points.map(|p| (p - origin).dot(&normal));
-        let scale = self
-            .points
-            .iter()
-            .fold(origin.coords.amax(), |s, p| s.max(p.coords.amax()));
-        let tol = 64. * Float::EPSILON * scale;
+        // A large coordinate along the line should not inflate the tolerance
+        // perpendicular to it (e.g. a distant origin on a horizontal line).
+        let tolerance = |axis: &V2| {
+            let weights = axis.abs();
+            let scale = self
+                .points
+                .iter()
+                .chain([&origin])
+                .map(|p| p.coords.abs().dot(&weights))
+                .fold(0., Float::max);
+            64. * Float::EPSILON * scale
+        };
+        let clip_tol = tolerance(&direction);
 
-        line_parameters(heights, tol)
+        line_parameters(heights, tolerance(&normal))
             .into_iter()
             .filter_map(move |t| {
                 let r = (self.eval_at_t(t) - origin).dot(&direction);
-                (min - tol <= r && r <= max + tol).then_some((r, t))
+                (min - clip_tol <= r && r <= max + clip_tol).then_some((r, t))
             })
     }
 
