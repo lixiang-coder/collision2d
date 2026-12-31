@@ -28,8 +28,11 @@ fn line_hits_on_either_side_of_its_origin() {
 fn moving_the_origin_along_the_line_does_not_change_the_crossings() {
     let dir = V2::new(-1., 0.);
     for x in [5., 1e8, 1e15] {
-        let crossing = Line::new(P2::new(x, 1.25), dir);
-        check(arch().intersect(&crossing).unwrap().0, 1.5, 1.25);
+        let origin = P2::new(x, 1.);
+        let crossing = Line::new(origin, dir);
+        let ray = Ray::from_origin(origin, dir);
+        check(arch().intersect(&crossing).unwrap().0, 3_f64.sqrt(), 1.);
+        check(arch().intersect(&ray).unwrap().0, 3_f64.sqrt(), 1.);
         let above = Line::new(P2::new(x, 2.000001), dir);
         assert!(arch().intersect(&above).is_none());
     }

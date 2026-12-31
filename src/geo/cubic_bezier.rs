@@ -35,7 +35,7 @@ impl CubicBezier {
         direction: U2,
         min: Float,
         max: Float,
-    ) -> impl Iterator<Item = (Float, Float)> + '_ {
+    ) -> impl Iterator<Item = (Float, Float, P2)> + '_ {
         let normal = V2::new(-direction.y, direction.x);
         let heights = self.points.map(|p| (p - origin).dot(&normal));
         // A large coordinate along the line should not inflate the tolerance
@@ -55,8 +55,11 @@ impl CubicBezier {
         line_parameters(heights, tolerance(&normal))
             .into_iter()
             .filter_map(move |t| {
-                let r = (self.eval_at_t(t) - origin).dot(&direction);
-                (min - clip_tol <= r && r <= max + clip_tol).then_some((r, t))
+                // Reconstructing the point as origin + r * direction can lose
+                // precision when the line starts far away from the curve.
+                let point = self.eval_at_t(t);
+                let r = (point - origin).dot(&direction);
+                (min - clip_tol <= r && r <= max + clip_tol).then_some((r, t, point))
             })
     }
 
@@ -206,7 +209,7 @@ impl Intersect<Ray> for CubicBezier {
     fn intersect(&self, ray: &Ray) -> Option<Self::Intersection> {
         self.line_hits(ray.get_origin(), ray.get_direction(), 0., Float::INFINITY)
             .min_by(|a, b| a.0.total_cmp(&b.0))
-            .map(|(r, t)| (ray.eval_at_r(r), self.normal_at_t(t)))
+            .map(|(_, t, point)| (point, self.normal_at_t(t)))
     }
 }
 
@@ -216,7 +219,7 @@ impl Intersect<LineSegment> for CubicBezier {
         let length = ls.length();
         let intersections: Vec<_> = self
             .line_hits(ls.get_a(), ls.get_direction(), 0., length)
-            .map(|(_, t)| (self.eval_at_t(t), self.normal_at_t(t)))
+            .map(|(_, t, point)| (point, self.normal_at_t(t)))
             .collect();
         if intersections.is_empty() {
             return None;
@@ -235,7 +238,7 @@ impl Intersect<Line> for CubicBezier {
             Float::INFINITY,
         )
         .min_by(|a, b| a.0.abs().total_cmp(&b.0.abs()))
-        .map(|(r, t)| (line.eval_at_r(r), self.normal_at_t(t)))
+        .map(|(_, t, point)| (point, self.normal_at_t(t)))
     }
 }
 
